@@ -1,0 +1,4 @@
+name: modular-agent-duckdb
+description: DuckDB analytics modules (SQL over tables and CSV / JSON / Parquet files, schema exploration)
+available_features:
+  - bundled

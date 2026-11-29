@@ -1,0 +1,19 @@
+[package]
+name = "modular-agent-duckdb"
+version = "0.1.0"
+description = "DuckDB Modules for Modular Agent"
+authors = ["Akira Ishino <akira@lumilab.jp>"]
+edition = "2024"
+license = "Apache-2.0 OR MIT"
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+duckdb = "~1.20001.0"
+
+modular-agent-core = { path = "../../crates/modular-agent-core" }
+
+[features]
+default = []
+# Compiles DuckDB from source and links it statically, instead of linking the
+# prebuilt shared library that the default build downloads.
+bundled = ["duckdb/bundled", "duckdb/json", "duckdb/parquet"]
