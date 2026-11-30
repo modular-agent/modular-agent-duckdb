@@ -29,10 +29,10 @@ cargo run --manifest-path tools/ma-config/Cargo.toml -- cli
 
 By default the build downloads the official prebuilt DuckDB library and links it dynamically. Nothing is compiled from C++, so the build stays fast; the first build needs network access, and the download is cached under `target/duckdb-download/`.
 
-The application then needs that library at run time — `duckdb.dll` on Windows, `libduckdb.so` on Linux, `libduckdb.dylib` on macOS:
+The application needs that library at run time — `duckdb.dll` on Windows, `libduckdb.so` on Linux, `libduckdb.dylib` on macOS — and the build puts it in place, so there is nothing to copy by hand:
 
-- `cargo run` and `cargo test` find it on their own.
-- A binary started directly, or shipped to another machine, needs the library next to the executable or on the library search path. Copy it from `target/duckdb-download/<target>/<version>/`.
+- The build copies it next to the executables in `target/<profile>/`, so `cargo run`, `cargo test`, a binary started directly and `npm run tauri dev` all find it.
+- ma-config adds it to the desktop app's installers, and the CLI's container image installs it.
 
 To get a self-contained binary instead, enable the `bundled` feature in ma-config. It compiles DuckDB from source and links it statically, at the cost of a much longer clean build.
 

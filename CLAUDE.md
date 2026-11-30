@@ -39,6 +39,13 @@ hand an LLM a fixed query with free parameters, or a free query on a fixed datab
   build time (`target/duckdb-download/`) and links it dynamically. No C++ build. The
   binary needs `duckdb.dll` / `libduckdb.so` / `libduckdb.dylib` at run time; cargo puts
   it on the path for `cargo run` / `cargo test` only.
+- Shipping that library (`build.rs`): it is copied next to the executables
+  (`target/<profile>/`) and to `target/native-libs/`. `ma-registry.yaml` declares it as a
+  `native_libs` entry, so ma-config adds it to the desktop installers, and the CLI's
+  Dockerfile installs whatever `target/native-libs/` holds. The direct `libduckdb-sys`
+  dependency only exists to receive `DEP_DUCKDB_INCLUDE` (the download directory), and
+  `links` makes cargo run this build script before the apps' — tauri-build fails on a
+  resource that is not there yet.
 - `bundled` feature: compiles DuckDB from source, static. It also turns on `duckdb/json`
   and `duckdb/parquet`, which the prebuilt library already includes — without them a
   bundled build cannot read those files.

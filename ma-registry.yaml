@@ -2,3 +2,7 @@ name: modular-agent-duckdb
 description: DuckDB analytics modules (SQL over tables and CSV / JSON / Parquet files, schema exploration)
 available_features:
   - bundled
+native_libs:
+  - name: duckdb
+    unless_features:
+      - bundled
