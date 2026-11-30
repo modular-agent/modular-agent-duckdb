@@ -5,10 +5,16 @@ description = "DuckDB Modules for Modular Agent"
 authors = ["Akira Ishino <akira@lumilab.jp>"]
 edition = "2024"
 license = "Apache-2.0 OR MIT"
+# Not a native library of our own: `links` is what makes cargo finish this
+# build script before the apps' build scripts start, and the desktop app's
+# tauri-build needs the library copied by then (see build.rs).
+links = "modular_agent_duckdb"
 
 [dependencies]
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 duckdb = "~1.20001.0"
+# Only here so build.rs receives DEP_DUCKDB_INCLUDE; features come from duckdb.
+libduckdb-sys = { version = "~1.20001.0", default-features = false }
 
 modular-agent-core = { path = "../../crates/modular-agent-core" }
 

@@ -29,10 +29,10 @@ cargo run --manifest-path tools/ma-config/Cargo.toml -- cli
 
 既定では、ビルド時に公式のビルド済み DuckDB ライブラリをダウンロードして動的にリンクします。C++ のコンパイルは発生しないのでビルドは速いままです。初回のビルドにはネットワーク接続が必要で、ダウンロードしたものは `target/duckdb-download/` にキャッシュされます。
 
-その代わり、アプリケーションの実行時にこのライブラリが必要です（Windows は `duckdb.dll`、Linux は `libduckdb.so`、macOS は `libduckdb.dylib`）。
+アプリケーションの実行時にはこのライブラリが必要です（Windows は `duckdb.dll`、Linux は `libduckdb.so`、macOS は `libduckdb.dylib`）。配置はビルドが行うので、手でコピーする必要はありません。
 
-- `cargo run` と `cargo test` は自動的に見つけます。
-- 実行ファイルを直接起動する場合や別のマシンに配布する場合は、ライブラリを実行ファイルと同じ場所かライブラリの検索パスに置いてください。`target/duckdb-download/<target>/<version>/` からコピーできます。
+- ビルド時に `target/<profile>/` の実行ファイルの隣へコピーされます。`cargo run`、`cargo test`、実行ファイルの直接起動、`npm run tauri dev` のいずれでも見つかります。
+- デスクトップアプリのインストーラには ma-config が含めます。CLI のコンテナイメージにも組み込まれます。
 
 単体で動くバイナリが必要なら、ma-config で `bundled` feature を有効にします。DuckDB をソースからコンパイルして静的にリンクしますが、クリーンビルドはかなり長くなります。
 
