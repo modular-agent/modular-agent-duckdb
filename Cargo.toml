@@ -17,6 +17,10 @@ duckdb = "~1.20001.0"
 libduckdb-sys = { version = "~1.20001.0", default-features = false }
 
 modular-agent-core = { path = "../../crates/modular-agent-core" }
+tokio = { version = "1", features = ["rt"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 
 [features]
 default = []

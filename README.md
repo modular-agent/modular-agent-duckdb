@@ -160,7 +160,7 @@ Sample rows:
 
 ## Architecture
 
-Databases are cached process-wide, keyed by the absolute path of the file, so every module pointing at the same database shares it and the in-memory database lives as long as the application. Each run takes a connection of its own and executes on the blocking thread pool, so a long query does not hold up the others.
+Databases are shared, keyed by the absolute path of the file, so every module pointing at the same database uses one. A file is closed a minute after its last use, and the in-memory database lives as long as the application. Each run takes a connection of its own and executes on the blocking thread pool, so a long query does not hold up the others.
 
 ## Testing
 
