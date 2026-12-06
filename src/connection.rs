@@ -1,23 +1,19 @@
-use std::collections::BTreeMap;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::Mutex;
+use std::time::Duration;
 
 use duckdb::Connection;
-use modular_agent_core::{Error, Module, Result};
+use modular_agent_core::{Error, ModularAgent, Module, Resource, ResourceOptions, Result};
+use tokio::runtime::Handle;
 
 use crate::io_err;
 
 static MEMORY: &str = ":memory:";
 
-static DB_MAP: OnceLock<Mutex<BTreeMap<String, Connection>>> = OnceLock::new();
+/// How long a database file stays open after its last user: a module takes
+/// it for one run.
+const DATABASE_IDLE: Duration = Duration::from_secs(60);
 
-fn databases() -> Result<MutexGuard<'static, BTreeMap<String, Connection>>> {
-    DB_MAP
-        .get_or_init(|| Mutex::new(BTreeMap::new()))
-        .lock()
-        .map_err(|_| Error::IoError("DuckDB connection cache lock poisoned".to_string()))
-}
-
-/// The cache key for a `db` config: `:memory:` for an empty one, otherwise the
+/// The key for a `db` config: `:memory:` for an empty one, otherwise the
 /// absolute path, so that two spellings of one file share a database. DuckDB
 /// refuses to open a file that the process already has open.
 fn database_key(db: &str) -> String {
@@ -30,26 +26,52 @@ fn database_key(db: &str) -> String {
         .unwrap_or_else(|_| db.to_string())
 }
 
-/// Returns a new connection to the database named by `db`, opening the
-/// database on first use. The cache keeps one connection per database alive so
-/// that the database (the in-memory one above all) outlives each call; callers
-/// get a connection of their own and so never wait on each other's queries.
-fn connect(db: &str) -> Result<Connection> {
+/// The database named by `db`, shared by the modules that name it and opened
+/// on first use. A file is closed once no module has used it for a while,
+/// which lets another process open it; the in-memory database is kept until
+/// shutdown, since closing it would lose what it holds.
+///
+/// The connection held here only keeps the database open. Callers clone it
+/// for a connection of their own and so never wait on each other's queries.
+async fn database(
+    ma: &ModularAgent,
+    blocking: &Handle,
+    db: &str,
+) -> Result<Resource<Mutex<Connection>>> {
     let key = database_key(db);
-    let mut databases = databases()?;
-    if let Some(conn) = databases.get(&key) {
-        return conn.try_clone().map_err(|e| io_err("connection", e));
-    }
-
-    let conn = if key == MEMORY {
-        Connection::open_in_memory()
+    let idle = if key == MEMORY {
+        Duration::MAX
     } else {
-        Connection::open(&key)
-    }
-    .map_err(|e| io_err("open", e))?;
-    let clone = conn.try_clone().map_err(|e| io_err("connection", e))?;
-    databases.insert(key, conn);
-    Ok(clone)
+        DATABASE_IDLE
+    };
+    ma.resource_with(
+        key.clone(),
+        ResourceOptions::new().idle(idle),
+        || async move {
+            blocking
+                .spawn_blocking(move || {
+                    if key == MEMORY {
+                        Connection::open_in_memory()
+                    } else {
+                        Connection::open(&key)
+                    }
+                    .map(Mutex::new)
+                    .map_err(|e| io_err("open", e))
+                })
+                .await
+                .map_err(|e| io_err("task", e))?
+        },
+    )
+    .await
+}
+
+/// A connection of the caller's own to `database`.
+fn connect(database: &Mutex<Connection>) -> Result<Connection> {
+    database
+        .lock()
+        .map_err(|_| Error::IoError("DuckDB connection lock poisoned".to_string()))?
+        .try_clone()
+        .map_err(|e| io_err("connection", e))
 }
 
 /// Runs `work` against the database named by `db` on the blocking thread pool:
@@ -60,9 +82,10 @@ where
     T: Send + 'static,
     F: FnOnce(&Connection) -> Result<T> + Send + 'static,
 {
-    module
-        .runtime()?
-        .spawn_blocking(move || work(&connect(&db)?))
+    let blocking = module.runtime()?.handle();
+    let database = database(module.ma(), blocking, &db).await?;
+    blocking
+        .spawn_blocking(move || work(&connect(&database)?))
         .await
         .map_err(|e| io_err("task", e))?
 }
@@ -84,13 +107,21 @@ mod tests {
         assert!(std::path::Path::new(&database_key("data.duckdb")).is_absolute());
     }
 
-    #[test]
-    fn connections_to_the_in_memory_database_share_its_tables() {
-        connect("")
+    #[tokio::test]
+    async fn connections_to_the_in_memory_database_share_its_tables() {
+        let ma = ModularAgent::new();
+        let blocking = Handle::current();
+
+        // Let go between the two, as two runs of a module do.
+        let first = database(&ma, &blocking, "").await.unwrap();
+        connect(&first)
             .unwrap()
             .execute_batch("CREATE TABLE shared_between_connections (a INTEGER)")
             .unwrap();
-        let count: i64 = connect(":memory:")
+        drop(first);
+
+        let second = database(&ma, &blocking, ":memory:").await.unwrap();
+        let count: i64 = connect(&second)
             .unwrap()
             .query_row(
                 "SELECT count(*) FROM shared_between_connections",

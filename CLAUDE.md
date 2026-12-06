@@ -55,9 +55,10 @@ hand an LLM a fixed query with free parameters, or a free query on a fixed datab
 
 ## Connections (`connection.rs`)
 
-- `static DB_MAP: OnceLock<Mutex<BTreeMap<String, Connection>>>` keyed by `:memory:` or the
-  absolute path. The cached connection only keeps the database open; every call gets
-  `try_clone()` of it, so calls do not serialize on one connection.
+- A database is a core resource (`ModularAgent::resource_with`) keyed by `:memory:` or the
+  absolute path. The connection held there only keeps the database open; every call gets
+  `try_clone()` of it, so calls do not serialize on one connection. A file is closed 60 s
+  after its last use; the in-memory database is kept until shutdown.
 - All DuckDB work, opening included, runs in `with_connection` on
   `runtime().spawn_blocking`.
 - The key is the absolute path because DuckDB refuses to open a file the process already
